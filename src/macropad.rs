@@ -199,10 +199,32 @@ impl Recent {
 }
 
 /// Due pressioni dello stesso pulsante piu' vicine di cosi' sono un'unica pressione (la tastiera a volte ripete il colpo).
-pub const DEBOUNCE: Duration = Duration::from_millis(300);
+/// Abbastanza corto da lasciar passare un doppio clic rapido (vedi `DOUBLE_TAP_MAX`).
+pub const DEBOUNCE: Duration = Duration::from_millis(120);
 
 /// Un pulsante rilasciato prima di questo tempo e' un "tocco": la registrazione continua fino al tocco successivo.
 pub const TAP_MAX: Duration = Duration::from_millis(350);
+
+/// Due pressioni di C o V piu' vicine di cosi' sono un doppio clic: annulla la registrazione appena partita e invia Invio.
+pub const DOUBLE_TAP_MAX: Duration = Duration::from_millis(600);
+
+/// Dalla prima pressione che ha avviato la registrazione e' passato poco: questa seconda pressione e' un doppio clic?
+/// Vale solo per C e V (il logo invia gia' Invio da se') e solo se il pulsante fa qualcosa.
+pub fn is_double_tap(slot: Slot, action: Action, since_first_press: Duration) -> bool {
+    slot != Slot::Logo && action != Action::Off && since_first_press < DOUBLE_TAP_MAX
+}
+
+/// Dopo il testo dettato con C o V (senza Invio) si aggiunge uno spazio, cosi' la frase successiva non resta attaccata.
+pub fn with_trailing_space(text: &str, slot: Slot, enter: bool) -> String {
+    if slot == Slot::Logo || enter {
+        return text.to_string();
+    }
+    let t = text.trim_end();
+    if t.is_empty() {
+        return text.to_string();
+    }
+    format!("{t} ")
+}
 
 /// Il pulsante e' stato solo toccato (rilasciato subito)?
 pub fn is_tap(held: Duration) -> bool {
@@ -505,6 +527,34 @@ mod tests {
     fn short_presses_are_taps_and_long_ones_are_holds() {
         assert!(is_tap(Duration::from_millis(5)));
         assert!(!is_tap(Duration::from_millis(800)));
+    }
+
+    #[test]
+    fn a_quick_second_press_of_c_or_v_is_a_double_tap() {
+        let quick = Duration::from_millis(250);
+        assert!(is_double_tap(Slot::C, Action::Ai, quick));
+        assert!(is_double_tap(Slot::V, Action::Raw, quick));
+        assert!(!is_double_tap(Slot::C, Action::Ai, Duration::from_secs(2)), "dopo aver parlato e' un normale tocco di stop");
+        assert!(!is_double_tap(Slot::Logo, Action::Full, quick), "il logo invia gia' Invio");
+        assert!(!is_double_tap(Slot::V, Action::Off, quick));
+    }
+
+    #[test]
+    fn two_quick_presses_both_reach_the_worker() {
+        // il debounce non deve inghiottire il secondo clic di un doppio clic normale (circa 200 ms)
+        let (mut c, t) = (Chords::default(), t0());
+        assert_eq!(c.feed(Key::Pad(Slot::C), true, t), vec![(Slot::C, true)]);
+        assert_eq!(c.feed(Key::Pad(Slot::C), false, t + Duration::from_millis(40)), vec![(Slot::C, false)]);
+        assert_eq!(c.feed(Key::Pad(Slot::C), true, t + Duration::from_millis(220)), vec![(Slot::C, true)]);
+    }
+
+    #[test]
+    fn c_and_v_text_gets_one_trailing_space_unless_enter_follows() {
+        assert_eq!(with_trailing_space("Ciao a tutti.", Slot::C, false), "Ciao a tutti. ");
+        assert_eq!(with_trailing_space("Ciao.  \n", Slot::V, false), "Ciao. ");
+        assert_eq!(with_trailing_space("Ciao.", Slot::C, true), "Ciao.");
+        assert_eq!(with_trailing_space("Ciao.", Slot::Logo, false), "Ciao.");
+        assert_eq!(with_trailing_space("   ", Slot::C, false), "   ");
     }
 
     fn t0() -> Instant {
