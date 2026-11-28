@@ -266,6 +266,24 @@ pub fn paste_text(text: &str, paste: &str, restore: bool, send_enter: bool, targ
     Ok(())
 }
 
+/// Invia solo Invio alla finestra `target` (doppio clic su C o V), riportandola in primo piano se serve.
+pub fn press_enter(target: crate::focus::Win) -> Result<(), String> {
+    let focus = crate::focus::ensure(target, foreground_window, window_exists, activate_window, || {
+        std::thread::sleep(std::time::Duration::from_millis(50))
+    });
+    if focus == crate::focus::Outcome::Lost {
+        return Err(crate::i18n::t("err.paste_target_lost"));
+    }
+    if focus == crate::focus::Outcome::Restored {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let inputs = [key(VK_RETURN, false), key(VK_RETURN, true)];
+    unsafe {
+        SendInput(inputs.len() as u32, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+    }
+    Ok(())
+}
+
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN_NAME: &str = "TrascrittoreAudio";
 

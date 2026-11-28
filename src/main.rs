@@ -216,7 +216,7 @@ mod app {
         let mut cfg = config::load();
         let mut rec: Option<Rec> = None;
         let mut pad_slot: Option<macropad::Slot> = None; // pulsante che ha avviato la registrazione
-        let mut pad_action: Option<macropad::Action> = None;
+        let mut pad_action: Option<(macropad::Slot, macropad::Action)> = None;
         let mut pad_down_at: Option<std::time::Instant> = None;
         let mut pad_sticky = false; // tocco breve: la registrazione continua fino al tocco successivo
         while let Ok(ev) = rx.recv() {
@@ -236,7 +236,27 @@ mod app {
                     let action = macropad::action_for(slot, &fresh.macropad_logo, &fresh.macropad_c, &fresh.macropad_v);
                     config::debug(|| format!("pad button {slot:?} {} (action {}, recording: {})", if down { "down" } else { "up" }, action.id(), rec.is_some()));
                     if down {
-                        if rec.is_some() {
+                        let double = rec.is_some()
+                            && pad_slot == Some(slot)
+                            && pad_down_at.map_or(false, |t| macropad::is_double_tap(slot, action, t.elapsed()));
+                        if double {
+                            // doppio clic rapido senza aver detto nulla: si scarta la registrazione e si invia Invio
+                            if let Some((r, _, _, target)) = rec.take() {
+                                drop(r);
+                                config::debug(|| "double tap: recording discarded, sending Enter".into());
+                                updater::BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
+                                overlay::hide();
+                                notify(Ui::Idle, String::new());
+                                std::thread::spawn(move || {
+                                    if let Err(e) = platform::press_enter(target) {
+                                        config::log(&e);
+                                    }
+                                });
+                            }
+                            pad_slot = None;
+                            pad_action = None;
+                            pad_sticky = false;
+                        } else if rec.is_some() {
                             // un secondo tocco ferma la registrazione (modalita' "tocco" o "alterna")
                             if pad_sticky || cfg.is_toggle() {
                                 finish(&mut rec, &cfg, &notify, pad_action.take());
@@ -245,7 +265,7 @@ mod app {
                             }
                         } else if action != macropad::Action::Off && start_recording(&mut rec, &notify, &cfg) {
                             pad_slot = Some(slot);
-                            pad_action = Some(action);
+                            pad_action = Some((slot, action));
                             pad_down_at = Some(std::time::Instant::now());
                             pad_sticky = false;
                         }
@@ -339,7 +359,7 @@ mod app {
 
     type Rec = (audio::Recorder, String, String, focus::Win); // recorder, exe, titolo, finestra di destinazione
 
-    fn finish(rec: &mut Option<Rec>, cfg: &config::Config, notify: &Arc<dyn Fn(Ui, String) + Send + Sync>, pad: Option<macropad::Action>) {
+    fn finish(rec: &mut Option<Rec>, cfg: &config::Config, notify: &Arc<dyn Fn(Ui, String) + Send + Sync>, pad: Option<(macropad::Slot, macropad::Action)>) {
         let Some((r, exe, title, target)) = rec.take() else { return };
         let wav = r.finish(); // il microfono e' gia' chiuso: il suono di fine non viene registrato
         sounds::play(sounds::Kind::End);
@@ -370,7 +390,7 @@ mod app {
         usage::ApiError { provider: p.name(), status: 0, retry_after: None, msg }
     }
 
-    fn process(wav: Vec<u8>, cfg: &config::Config, exe: &str, title: &str, target: focus::Win, pad: Option<macropad::Action>) -> Result<(), String> {
+    fn process(wav: Vec<u8>, cfg: &config::Config, exe: &str, title: &str, target: focus::Win, pad: Option<(macropad::Slot, macropad::Action)>) -> Result<(), String> {
         let order = providers::parse_order(&cfg.providers);
         let stt_order = providers::stt_order(&order);
         config::debug(|| format!("sending audio: {} KB, language '{}', services in order {:?}", wav.len() / 1024, cfg.language, stt_order.iter().map(|p| p.name()).collect::<Vec<_>>()));
@@ -410,7 +430,7 @@ mod app {
             None => "no rule for this app: using the base prompt".into(),
         });
         // un pulsante della tastiera Stack Overflow puo' forzare l'uso (o il non uso) dell'AI
-        let raw = pad.and_then(|a| a.ai()).map_or_else(|| rule.map_or(false, |r| r.raw), |ai| !ai);
+        let raw = pad.and_then(|(_, a)| a.ai()).map_or_else(|| rule.map_or(false, |r| r.raw), |ai| !ai);
         let final_text = if raw {
             text
         } else {
@@ -451,7 +471,12 @@ mod app {
             }
         };
         let paste = rule.map_or("ctrl+v", |r| if r.paste.is_empty() { "ctrl+v" } else { r.paste.as_str() });
-        let send_enter = pad.and_then(|a| a.enter()).unwrap_or_else(|| rule.map_or(false, |r| r.send_enter));
+        let send_enter = pad.and_then(|(_, a)| a.enter()).unwrap_or_else(|| rule.map_or(false, |r| r.send_enter));
+        // C e V: uno spazio dopo la frase, cosi' la successiva non resta attaccata
+        let final_text = match pad {
+            Some((slot, _)) => macropad::with_trailing_space(&final_text, slot, send_enter),
+            None => final_text,
+        };
         config::debug(|| format!("pasting {} characters ({paste}, enter: {send_enter})", final_text.chars().count()));
         platform::paste_text(&final_text, paste, cfg.restore_clipboard, send_enter, target)
     }
