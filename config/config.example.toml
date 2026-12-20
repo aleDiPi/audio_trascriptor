@@ -6,6 +6,8 @@
 # Examples: "ctrl+win", "ctrl+alt+space", "f9"
 # "off" disables the keyboard hotkey (e.g. to avoid clashes with other apps): use the Stack Overflow pad or the tray menu.
 hotkey = "ctrl+win"
+# false = keyboard hotkey off (also a toggle in Settings); the hotkey above stays saved.
+hotkey_enabled = true
 
 # "hold"   = hold the hotkey to record, release it to transcribe
 # "toggle" = press once to start, once more to finish

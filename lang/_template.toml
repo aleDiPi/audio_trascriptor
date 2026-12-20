@@ -72,6 +72,8 @@ autostart_windows = ""
 # While dictating
 card_dictation = ""
 # Show the icon with the sound halo at the bottom right
+hotkey_check = ""
+hotkey_note = ""
 overlay_check = ""
 # Sounds
 card_echo = ""

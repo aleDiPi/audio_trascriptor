@@ -12,6 +12,7 @@ const DEFAULT_ENV: &str = include_str!("../.env.example");
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 static DEBUG: AtomicBool = AtomicBool::new(false);
 static TEXT_FLAG: AtomicBool = AtomicBool::new(false);
+static HOTKEY_ENABLED: AtomicBool = AtomicBool::new(true);
 static OVERLAY: AtomicBool = AtomicBool::new(true);
 static ECHO_CANCEL: AtomicBool = AtomicBool::new(false);
 static MACROPAD: AtomicBool = AtomicBool::new(true);
@@ -30,6 +31,8 @@ Reply only with the final text, without comments, quotation marks or explanation
 #[serde(default)]
 pub struct Config {
     pub hotkey: String,
+    /// Interruttore della scorciatoia da tastiera (spento: restano tastierino e menu); `hotkey` resta salvato
+    pub hotkey_enabled: bool,
     pub mode: String,
     /// Language of the dictated speech (ISO-639-1); empty = automatic detection
     pub language: String,
@@ -106,6 +109,7 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             hotkey: "ctrl+win".into(),
+            hotkey_enabled: true,
             mode: "hold".into(),
             language: String::new(),
             ui_language: "auto".into(),
@@ -283,6 +287,7 @@ pub fn load() -> Config {
     DEBUG.store(c.debug, Ordering::Relaxed);
     TEXT_FLAG.store(c.debug_log_text, Ordering::Relaxed);
     OVERLAY.store(c.overlay, Ordering::Relaxed);
+    HOTKEY_ENABLED.store(c.hotkey_enabled, Ordering::Relaxed);
     SOUNDS.store(c.sounds, Ordering::Relaxed);
     SOUND_VOLUME.store(clamp_volume(c.sound_volume), Ordering::Relaxed);
     *SOUND_STYLE.lock().unwrap() = c.sound_style.clone();
@@ -476,6 +481,19 @@ pub fn set_debug_log_text(on: bool) {
         let _ = std::fs::write(&path, set_toml_bool(&text, "debug_log_text", on));
     }
     log(&format!("dictated text in the log {}", if on { "on" } else { "off" }));
+}
+
+pub fn hotkey_enabled() -> bool {
+    HOTKEY_ENABLED.load(Ordering::Relaxed)
+}
+
+/// Accende/spegne la scorciatoia da tastiera (`hotkey_enabled = ...`) e la applica subito.
+pub fn set_hotkey_enabled(on: bool) {
+    HOTKEY_ENABLED.store(on, Ordering::Relaxed);
+    let path = dir().join("config.toml");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        let _ = std::fs::write(&path, set_toml_bool(&text, "hotkey_enabled", on));
+    }
 }
 
 pub fn overlay_enabled() -> bool {
@@ -1277,6 +1295,14 @@ mod tests {
         assert!(on.echo_cancel);
         let r = set_toml_bool("a = 1\r\n[[apps]]\r\n", "echo_cancel", true);
         assert!(r.find("echo_cancel = true").unwrap() < r.find("[[apps]]").unwrap());
+    }
+
+    #[test]
+    fn hotkey_enabled_defaults_on_and_parses() {
+        assert!(Config::default().hotkey_enabled && example().hotkey_enabled);
+        let off: Config = toml::from_str("hotkey_enabled = false\nhotkey = \"f9\"").unwrap();
+        assert!(!off.hotkey_enabled);
+        assert_eq!(off.hotkey, "f9");
     }
 
     #[test]

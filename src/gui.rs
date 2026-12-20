@@ -126,6 +126,7 @@ fn create_window() -> Result<Ui, slint::PlatformError> {
     win.set_linux(cfg!(target_os = "linux"));
     win.set_autostart(platform::autostart_enabled());
     win.set_sounds(config::sounds_enabled());
+    win.set_hotkey_enabled(config::hotkey_enabled());
     win.set_echo_available(audio::echo_cancel_available());
     win.set_echo_cancel(config::echo_cancel_enabled() && audio::echo_cancel_available());
     win.set_sound_volume(config::sound_volume() as f32);
@@ -727,6 +728,11 @@ fn wire(win: &SettingsWindow) {
     });
 
     win.on_toggle_overlay(config::set_overlay);
+    win.on_toggle_hotkey(|on| {
+        config::set_hotkey_enabled(on);
+        let cfg = config::load();
+        crate::app::apply_hotkey(on, &cfg.hotkey);
+    });
     win.on_toggle_sounds(config::set_sounds);
     win.on_toggle_pad(|on| {
         config::set_macropad(on);
