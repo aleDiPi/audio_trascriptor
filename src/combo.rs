@@ -9,6 +9,14 @@ pub struct Combo {
     pub key: Option<u32>,
 }
 
+/// Valori di `hotkey` che disattivano la scorciatoia da tastiera (restano il menu, la finestra e il tastierino).
+pub fn is_off(s: &str) -> bool {
+    matches!(s.trim().to_lowercase().as_str(), "" | "off" | "none" | "disabled" | "no" | "false")
+}
+
+/// Combinazione che non scatta mai: nessun tasto fisico ha il codice virtuale 0.
+pub const NEVER: Combo = Combo { ctrl: false, alt: false, shift: false, win: false, key: Some(0) };
+
 pub fn parse(s: &str) -> Result<Combo, String> {
     let mut c = Combo::default();
     for part in s.split('+').map(|p| p.trim().to_lowercase()) {
@@ -40,6 +48,15 @@ pub fn parse(s: &str) -> Result<Combo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn off_values_disable_the_hotkey() {
+        for v in ["off", " OFF ", "none", "disabled", "", "false"] {
+            assert!(is_off(v), "{v}");
+        }
+        assert!(!is_off("ctrl+win") && !is_off("f9"));
+        assert_eq!(NEVER.key, Some(0));
+    }
 
     #[test]
     fn default_ctrl_win() {
