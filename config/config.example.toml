@@ -4,6 +4,7 @@
 
 # Global hotkey. Modifiers: ctrl, alt, shift, win. Optional key: a-z, 0-9, f1-f24, space, tab, enter, esc.
 # Examples: "ctrl+win", "ctrl+alt+space", "f9"
+# "off" disables the keyboard hotkey (e.g. to avoid clashes with other apps): use the Stack Overflow pad or the tray menu.
 hotkey = "ctrl+win"
 
 # "hold"   = hold the hotkey to record, release it to transcribe

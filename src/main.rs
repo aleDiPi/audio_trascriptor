@@ -196,6 +196,11 @@ mod app {
     }
 
     fn apply_hotkey(s: &str) {
+        if combo::is_off(s) {
+            config::log("hotkey disabled (hotkey = \"off\"): recording only from the tray menu or the macropad");
+            hotkey::set_combo(combo::NEVER);
+            return;
+        }
         match combo::parse(s) {
             Ok(c) => hotkey::set_combo(c),
             Err(e) => config::log(&format!("hotkey '{s}' not valid ({e}), using ctrl+win")),
