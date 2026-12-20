@@ -160,7 +160,7 @@ mod app {
             cfg.mode,
             if cfg.debug { "on" } else { "off" }
         ));
-        apply_hotkey(&cfg.hotkey);
+        apply_hotkey(cfg.hotkey_enabled, &cfg.hotkey);
 
         let (ev_tx, ev_rx) = channel::<Event>();
         let (ui_tx, ui_rx) = channel::<(Ui, String)>();
@@ -195,13 +195,11 @@ mod app {
         crate::i18n::tf("tray.tip_ready", &[("hotkey", hotkey)])
     }
 
-    fn apply_hotkey(s: &str) {
-        if combo::is_off(s) {
-            config::log("hotkey disabled (hotkey = \"off\"): recording only from the tray menu or the macropad");
-            hotkey::set_combo(combo::NEVER);
-            return;
+    pub fn apply_hotkey(enabled: bool, s: &str) {
+        if !enabled || combo::is_off(s) {
+            config::log("keyboard hotkey disabled: recording only from the tray menu or the macropad");
         }
-        match combo::parse(s) {
+        match combo::effective(enabled, s) {
             Ok(c) => hotkey::set_combo(c),
             Err(e) => config::log(&format!("hotkey '{s}' not valid ({e}), using ctrl+win")),
         }
@@ -229,7 +227,7 @@ mod app {
                 Event::Reload => {
                     cfg = config::load();
                     config::debug(|| "configuration reloaded".into());
-                    apply_hotkey(&cfg.hotkey);
+                    apply_hotkey(cfg.hotkey_enabled, &cfg.hotkey);
                     notify(Ui::Idle, String::new());
                 }
                 Event::Pad(slot, down) => {

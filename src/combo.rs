@@ -17,6 +17,14 @@ pub fn is_off(s: &str) -> bool {
 /// Combinazione che non scatta mai: nessun tasto fisico ha il codice virtuale 0.
 pub const NEVER: Combo = Combo { ctrl: false, alt: false, shift: false, win: false, key: Some(0) };
 
+/// Combinazione da usare: quella disattivata se l'interruttore e' spento o `hotkey` vale "off".
+pub fn effective(enabled: bool, s: &str) -> Result<Combo, String> {
+    if !enabled || is_off(s) {
+        return Ok(NEVER);
+    }
+    parse(s)
+}
+
 pub fn parse(s: &str) -> Result<Combo, String> {
     let mut c = Combo::default();
     for part in s.split('+').map(|p| p.trim().to_lowercase()) {
@@ -56,6 +64,16 @@ mod tests {
         }
         assert!(!is_off("ctrl+win") && !is_off("f9"));
         assert_eq!(NEVER.key, Some(0));
+    }
+
+    #[test]
+    fn effective_respects_the_switch_and_off() {
+        assert_eq!(effective(false, "ctrl+win").unwrap().key, Some(0));
+        assert_eq!(effective(true, "off").unwrap().key, Some(0));
+        let c = effective(true, "ctrl+win").unwrap();
+        assert!(c.ctrl && c.win && c.key.is_none());
+        assert!(effective(true, "bogus").is_err());
+        assert!(effective(false, "bogus").is_ok());
     }
 
     #[test]
